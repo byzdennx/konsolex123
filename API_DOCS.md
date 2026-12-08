@@ -123,18 +123,50 @@ Dipanggil di halaman **Akses Key** aplikasi Android sebelum menuju halaman Login
 
 ## 3. Sesi Ujian Peserta (Android Client)
 
+### `GET /api/exam/simulations`
+Mengambil daftar 3 ruang ujian simulasi permanen (menggabungkan semua mata pelajaran berdasarkan tipe soal: `multiple_choice`, `complex_multiple_choice`, dan `true_false`). Tidak memerlukan token ruang (`requires_token: false`).
+- **Headers**: `Authorization: Bearer <student_token>`
+- **Response `200 OK`**:
+```json
+{
+  "simulations": [
+    {
+      "id": 1,
+      "title": "Simulasi 1 — Pilihan Ganda (Semua Mapel)",
+      "duration_minutes": 60,
+      "show_result": true,
+      "shuffle_questions": true,
+      "max_violations": 3,
+      "status": "active",
+      "simulation_question_type": "multiple_choice",
+      "question_count": 25,
+      "requires_token": false
+    }
+  ]
+}
+```
+
 ### `POST /api/exam/join`
-Peserta masuk ke ruang ujian menggunakan 6 karakter `room_token`. Server mengembalikan daftar soal objektif **tanpa** kunci jawaban serta flag `keyboard_locked: true`.
+Peserta masuk ke ruang ujian menggunakan 6 karakter `room_token` **atau** memilih ruang simulasi tanpa token (`simulation_id` / `simulation_type`). Server mengembalikan daftar soal objektif **tanpa** kunci jawaban serta flag `keyboard_locked: true`.
 - **Headers**:
   - `Authorization: Bearer <student_token>`
   - `Content-Type: application/json`
-- **Request Body**:
+- **Request Body (Ruang Ujian Reguler — dengan token)**:
 ```json
 {
   "room_token": "MTK842",
   "device_info": "Android 14 · Samsung Galaxy Tab A9"
 }
 ```
+- **Request Body (Ruang Ujian Simulasi — tanpa token)**:
+```json
+{
+  "simulation_id": 1,
+  "reset_simulation": true,
+  "device_info": "Android 14 · Samsung Galaxy Tab A9"
+}
+```
+*(Bisa juga menggunakan `"simulation_type": "multiple_choice" | "complex_multiple_choice" | "true_false"` sebagai pengganti `simulation_id`. Opsional `"reset_simulation": true` untuk mengulang simulasi dari awal).*
 - **Response `200 OK`**:
 ```json
 {
@@ -263,9 +295,10 @@ Wajib dipanggil otomatis oleh aplikasi Android ketika `remaining_seconds` menyen
 | `POST` | `/api/students/bulk` | Admin, Guru | Import massal JSON peserta hasil konversi Excel |
 | `GET` | `/api/monitoring/sessions` | Admin, Guru | Monitoring live heartbeat, status koneksi, & pelanggaran |
 | `POST` | `/api/monitoring/sessions/:id/force-submit` | Admin, Guru | Paksa selesaikan sesi peserta dari dashboard |
-| `GET` | `/api/results` | Admin, Guru | Rekap nilai terfilter (`exam_room_id`, `subject_id`, `student_id`) |
+| `GET` | `/api/results` | Admin, Guru | Rekap nilai terfilter (`exam_room_id`, `subject_id`, `student_id`, `class_name`) + `kkm` & `classes` |
+| `PUT` | `/api/settings/kkm` | Admin, Guru | Simpan nilai KKM pembanding (`0..100`) |
 | `DELETE` | `/api/results/:sessionId` | Admin | Hapus nilai sesi tertentu (otomatis masuk `audit_logs`) |
-| `GET` | `/api/analytics/item-analysis` | Admin, Guru | Analisis butir soal & klasifikasi kesulitan |
+| `GET` | `/api/analytics/item-analysis` | Admin, Guru | Analisis butir soal & klasifikasi kesulitan (mendukung filter `class_name`) |
 | `GET` | `/api/audit-logs` | Admin, Guru | Riwayat log audit keamanan & perubahan data |
 | `GET` | `/api/jadwal/config` | Admin, Guru | Ambil konfigurasi sumber jadwal (Image / Excel) |
 | `PUT` | `/api/jadwal/config` | Admin, Guru | Simpan konfigurasi jadwal (URL/upload gambar atau impor Excel/teks) |
@@ -359,7 +392,23 @@ data class StudentProfile(
     val class_name: String
 )
 
-data class JoinExamRequest(val room_token: String, val device_info: String)
+data class JoinExamRequest(
+    val room_token: String? = null,
+    val simulation_id: Long? = null,
+    val simulation_type: String? = null,
+    val reset_simulation: Boolean = false,
+    val device_info: String
+)
+data class SimulationRoomItem(
+    val id: Long,
+    val title: String,
+    val duration_minutes: Int,
+    val show_result: Boolean,
+    val simulation_question_type: String,
+    val question_count: Int,
+    val requires_token: Boolean
+)
+data class SimulationsResponse(val simulations: List<SimulationRoomItem>)
 data class JoinExamResponse(
     val session: ExamSessionState,
     val exam_room: ExamRoomMeta,
@@ -424,6 +473,9 @@ data class SubmitExamResponse(
 interface MyExamApiService {
     @POST("api/auth/student-login")
     suspend fun studentLogin(@Body body: StudentLoginRequest): Response<StudentLoginResponse>
+
+    @retrofit2.http.GET("api/exam/simulations")
+    suspend fun getSimulations(): Response<SimulationsResponse>
 
     @POST("api/exam/join")
     suspend fun joinExam(@Body body: JoinExamRequest): Response<JoinExamResponse>

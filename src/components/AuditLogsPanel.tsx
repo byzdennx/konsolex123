@@ -75,6 +75,12 @@ export function AuditLogsPanel() {
                     Memuat log audit...
                   </td>
                 </tr>
+              ) : logs.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-[#5C5E57]">
+                    Belum ada log audit tercatat.
+                  </td>
+                </tr>
               ) : (
                 logs.map((log) => (
                   <tr key={log.id} className="hover:bg-[#FAFAF8]">

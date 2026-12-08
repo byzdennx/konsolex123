@@ -157,6 +157,107 @@ const MIGRATIONS: Migration[] = [
       VALUES (1, 'image', 'url', 'https://example.com/example.png', '[]', '', 'json');
     `,
   },
+  {
+    version: 4,
+    name: 'simulation_rooms_kkm_and_clean_state',
+    sql: `
+      -- 1. Bersihkan seluruh data mock/demo sebelumnya agar sistem mulai bersih
+      DELETE FROM exam_sessions;
+      DELETE FROM questions;
+      DELETE FROM exam_rooms;
+      DELETE FROM subjects;
+      DELETE FROM students;
+      DELETE FROM audit_logs;
+
+      UPDATE exam_schedule_config
+      SET mode = 'image',
+          img_source = 'url',
+          img_url = '',
+          img_blob = NULL,
+          img_mime = NULL,
+          jadwal_rows_json = '[]',
+          jadwal_text = '',
+          jadwal_format = 'string',
+          updated_at = datetime('now')
+      WHERE id = 1;
+
+      -- 2. Rebuild exam_rooms agar subject_id nullable dan mendukung room simulasi permanen
+      CREATE TABLE exam_rooms_v4 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER REFERENCES subjects(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        room_token TEXT NOT NULL UNIQUE,
+        scheduled_start TEXT NOT NULL,
+        scheduled_end TEXT NOT NULL,
+        duration_minutes INTEGER NOT NULL CHECK(duration_minutes BETWEEN 5 AND 360),
+        show_result INTEGER NOT NULL DEFAULT 0 CHECK(show_result IN (0, 1)),
+        shuffle_questions INTEGER NOT NULL DEFAULT 1 CHECK(shuffle_questions IN (0, 1)),
+        max_violations INTEGER NOT NULL DEFAULT 3 CHECK(max_violations BETWEEN 1 AND 20),
+        status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'active', 'closed')),
+        is_simulation INTEGER NOT NULL DEFAULT 0 CHECK(is_simulation IN (0, 1)),
+        simulation_question_type TEXT CHECK(simulation_question_type IN ('multiple_choice', 'complex_multiple_choice', 'true_false')),
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      DROP TABLE exam_rooms;
+      ALTER TABLE exam_rooms_v4 RENAME TO exam_rooms;
+      CREATE INDEX IF NOT EXISTS idx_exam_rooms_token ON exam_rooms(room_token);
+
+      -- 3. Tambahkan kolom kkm_score di school_settings (default 75)
+      ALTER TABLE school_settings ADD COLUMN kkm_score REAL NOT NULL DEFAULT 75;
+
+      -- 4. Buat 3 ruang simulasi permanen (tidak memerlukan token & tidak bisa dihapus)
+      INSERT INTO exam_rooms (
+        subject_id, title, room_token, scheduled_start, scheduled_end,
+        duration_minutes, show_result, shuffle_questions, max_violations,
+        status, is_simulation, simulation_question_type
+      ) VALUES
+        (
+          NULL,
+          'Simulasi 1 — Semua Mapel (Pilihan Ganda)',
+          'SIMPG1',
+          datetime('now'),
+          datetime('now', '+10 years'),
+          60,
+          1,
+          1,
+          3,
+          'active',
+          1,
+          'multiple_choice'
+        ),
+        (
+          NULL,
+          'Simulasi 2 — Semua Mapel (Pilihan Ganda Kompleks)',
+          'SIMPGK',
+          datetime('now'),
+          datetime('now', '+10 years'),
+          60,
+          1,
+          1,
+          3,
+          'active',
+          1,
+          'complex_multiple_choice'
+        ),
+        (
+          NULL,
+          'Simulasi 3 — Semua Mapel (Benar / Salah)',
+          'SIMBS1',
+          datetime('now'),
+          datetime('now', '+10 years'),
+          60,
+          1,
+          1,
+          3,
+          'active',
+          1,
+          'true_false'
+        );
+    `,
+  },
 ];
 
 export function runMigrations(): void {
@@ -178,13 +279,23 @@ export function runMigrations(): void {
   for (const migration of MIGRATIONS) {
     if (appliedSet.has(migration.version)) continue;
 
-    const applyTx = db.transaction(() => {
-      db.exec(migration.sql);
-      db.prepare('INSERT INTO schema_migrations (version, name) VALUES (?, ?)').run(
-        migration.version,
-        migration.name
-      );
-    });
-    applyTx();
+    if (migration.version === 4) {
+      db.pragma('foreign_keys = OFF');
+    }
+
+    try {
+      const applyTx = db.transaction(() => {
+        db.exec(migration.sql);
+        db.prepare('INSERT INTO schema_migrations (version, name) VALUES (?, ?)').run(
+          migration.version,
+          migration.name
+        );
+      });
+      applyTx();
+    } finally {
+      if (migration.version === 4) {
+        db.pragma('foreign_keys = ON');
+      }
+    }
   }
 }

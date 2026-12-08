@@ -44,7 +44,7 @@ export function SchedulePanel() {
 
   // Image mode states
   const [imgSource, setImgSource] = useState<'url' | 'upload'>('url');
-  const [imgUrl, setImgUrl] = useState('https://example.com/example.png');
+  const [imgUrl, setImgUrl] = useState('');
   const [uploadedImgDataUrl, setUploadedImgDataUrl] = useState('');
   const [uploadedImgServerUrl, setUploadedImgServerUrl] = useState('');
   const [hasUploadedImage, setHasUploadedImage] = useState(false);

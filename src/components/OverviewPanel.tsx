@@ -193,19 +193,23 @@ export function OverviewPanel({ onNavigate }: OverviewPanelProps) {
                       {room.subject_code} · {room.subject_name}
                     </td>
                     <td className="py-2.5 px-4">
-                      <button
-                        type="button"
-                        onClick={() => copyToken(room.room_token)}
-                        className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#1C1D1A] hover:text-[#1F6B4E] cursor-pointer"
-                        title="Salin token ruangan"
-                      >
-                        <span>{room.room_token}</span>
-                        {copiedToken === room.room_token ? (
-                          <Check className="w-3.5 h-3.5 text-[#15803D]" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5 text-[#5C5E57]" />
-                        )}
-                      </button>
+                      {room.is_simulation === 1 ? (
+                        <span className="font-mono text-xs text-[#5C5E57]">Tanpa Token</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => copyToken(room.room_token)}
+                          className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#1C1D1A] hover:text-[#1F6B4E] cursor-pointer"
+                          title="Salin token ruangan"
+                        >
+                          <span>{room.room_token}</span>
+                          {copiedToken === room.room_token ? (
+                            <Check className="w-3.5 h-3.5 text-[#15803D]" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5 text-[#5C5E57]" />
+                          )}
+                        </button>
+                      )}
                     </td>
                     <td className="py-2.5 px-4 text-right font-mono text-xs tabular-nums text-[#1C1D1A]">
                       {room.duration_minutes} mnt
@@ -248,28 +252,34 @@ export function OverviewPanel({ onNavigate }: OverviewPanelProps) {
           </button>
         </div>
         <div className="divide-y divide-[#E4E4DF]">
-          {(data?.recentAudit ?? []).map((log) => (
-            <div
-              key={log.id}
-              className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
-            >
-              <div className="flex flex-wrap items-center gap-2 text-[#1C1D1A]">
-                <span className="font-mono font-medium">{log.action}</span>
-                <span aria-hidden="true" className="text-[#5C5E57]">·</span>
-                <span className="text-[#5C5E57]">
-                  {log.actor_username} ({log.actor_type})
-                </span>
-                <span aria-hidden="true" className="text-[#5C5E57]">·</span>
-                <span className="text-[#5C5E57]">
-                  {log.resource_type}
-                  {log.resource_id ? ` #${log.resource_id}` : ''}
-                </span>
-              </div>
-              <div className="font-mono text-[#5C5E57] tabular-nums">
-                {log.ip_address} · {log.created_at}
-              </div>
+          {(data?.recentAudit ?? []).length === 0 ? (
+            <div className="px-5 py-6 text-center text-xs text-[#5C5E57]">
+              Belum ada aktivitas audit tercatat.
             </div>
-          ))}
+          ) : (
+            (data?.recentAudit ?? []).map((log) => (
+              <div
+                key={log.id}
+                className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+              >
+                <div className="flex flex-wrap items-center gap-2 text-[#1C1D1A]">
+                  <span className="font-mono font-medium">{log.action}</span>
+                  <span aria-hidden="true" className="text-[#5C5E57]">·</span>
+                  <span className="text-[#5C5E57]">
+                    {log.actor_username} ({log.actor_type})
+                  </span>
+                  <span aria-hidden="true" className="text-[#5C5E57]">·</span>
+                  <span className="text-[#5C5E57]">
+                    {log.resource_type}
+                    {log.resource_id ? ` #${log.resource_id}` : ''}
+                  </span>
+                </div>
+                <div className="font-mono text-[#5C5E57] tabular-nums">
+                  {log.ip_address} · {log.created_at}
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

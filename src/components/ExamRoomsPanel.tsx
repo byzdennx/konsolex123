@@ -273,15 +273,20 @@ export function ExamRoomsPanel({ userRole }: ExamRoomsPanelProps) {
             <div>
               <label className="block text-xs font-medium text-[#5C5E57] mb-1">Mata Pelajaran</label>
               <select
+                required
                 value={roomSubjectId}
                 onChange={(e) => setRoomSubjectId(Number(e.target.value))}
                 className="w-full rounded-md border border-[#D4D4CE] bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#1F6B4E]"
               >
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code} — {s.name}
-                  </option>
-                ))}
+                {subjects.length === 0 ? (
+                  <option value={0}>Belum ada mata pelajaran</option>
+                ) : (
+                  subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code} — {s.name}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
             <div>
@@ -381,38 +386,44 @@ export function ExamRoomsPanel({ userRole }: ExamRoomsPanelProps) {
                     <td className="py-3 px-5">
                       <div className="font-medium text-[#1C1D1A]">{room.title}</div>
                       <div className="text-xs text-[#5C5E57] mt-0.5">
-                        {room.subject_code} · {room.subject_name} · Maks {room.max_violations} pelanggaran
+                        {room.is_simulation === 1
+                          ? `Simulasi Permanen · Semua Mapel · Maks ${room.max_violations} pelanggaran`
+                          : `${room.subject_code} · ${room.subject_name} · Maks ${room.max_violations} pelanggaran`}
                       </div>
                     </td>
                     <td className="py-3 px-4">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => copyToken(room.room_token)}
-                          className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#1C1D1A] hover:text-[#1F6B4E] cursor-pointer"
-                        >
-                          <span>{room.room_token}</span>
-                          {copiedToken === room.room_token ? (
-                            <Check className="w-3.5 h-3.5 text-[#15803D]" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5 text-[#5C5E57]" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void patchRoom(
-                              room.id,
-                              { regenerate_token: true },
-                              `Token ruangan ${room.title} diperbarui.`
-                            )
-                          }
-                          title="Buat ulang token ruangan"
-                          className="text-[#5C5E57] hover:text-[#1C1D1A] cursor-pointer"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      {room.is_simulation === 1 ? (
+                        <span className="font-mono text-xs text-[#5C5E57]">Tanpa Token</span>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => copyToken(room.room_token)}
+                            className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#1C1D1A] hover:text-[#1F6B4E] cursor-pointer"
+                          >
+                            <span>{room.room_token}</span>
+                            {copiedToken === room.room_token ? (
+                              <Check className="w-3.5 h-3.5 text-[#15803D]" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5 text-[#5C5E57]" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void patchRoom(
+                                room.id,
+                                { regenerate_token: true },
+                                `Token ruangan ${room.title} diperbarui.`
+                              )
+                            }
+                            title="Buat ulang token ruangan"
+                            className="text-[#5C5E57] hover:text-[#1C1D1A] cursor-pointer"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right font-mono text-xs tabular-nums">
                       {room.duration_minutes} mnt
@@ -463,8 +474,11 @@ export function ExamRoomsPanel({ userRole }: ExamRoomsPanelProps) {
                       </select>
                     </td>
                     <td className="py-3 px-5 text-right">
-                      {userRole === 'admin' && (
-                        confirmDeleteRoomId === room.id ? (
+                      {room.is_simulation === 1 ? (
+                        <span className="text-xs text-[#5C5E57]">Permanen</span>
+                      ) : (
+                        userRole === 'admin' &&
+                        (confirmDeleteRoomId === room.id ? (
                           <span className="inline-flex items-center gap-2 text-xs">
                             <button
                               type="button"
@@ -490,7 +504,7 @@ export function ExamRoomsPanel({ userRole }: ExamRoomsPanelProps) {
                           >
                             <Trash2 className="w-4 h-4 inline" />
                           </button>
-                        )
+                        ))
                       )}
                     </td>
                   </tr>
@@ -520,21 +534,29 @@ export function ExamRoomsPanel({ userRole }: ExamRoomsPanelProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E4DF] text-sm">
-              {subjects.map((sub) => (
-                <tr key={sub.id} className="hover:bg-[#FAFAF8]">
-                  <td className="py-2.5 px-5 font-mono text-xs font-semibold text-[#1C1D1A]">
-                    {sub.code}
-                  </td>
-                  <td className="py-2.5 px-4 text-[#1C1D1A]">{sub.name}</td>
-                  <td className="py-2.5 px-4 text-xs text-[#5C5E57]">{sub.grade_level}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-xs tabular-nums">
-                    {sub.room_count ?? 0}
-                  </td>
-                  <td className="py-2.5 px-5 text-right font-mono text-xs tabular-nums">
-                    {sub.question_count ?? 0}
+              {subjects.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-xs text-[#5C5E57]">
+                    Belum ada mata pelajaran. Klik &quot;Tambah Mapel&quot; untuk menambahkan mata pelajaran.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                subjects.map((sub) => (
+                  <tr key={sub.id} className="hover:bg-[#FAFAF8]">
+                    <td className="py-2.5 px-5 font-mono text-xs font-semibold text-[#1C1D1A]">
+                      {sub.code}
+                    </td>
+                    <td className="py-2.5 px-4 text-[#1C1D1A]">{sub.name}</td>
+                    <td className="py-2.5 px-4 text-xs text-[#5C5E57]">{sub.grade_level}</td>
+                    <td className="py-2.5 px-4 text-right font-mono text-xs tabular-nums">
+                      {sub.room_count ?? 0}
+                    </td>
+                    <td className="py-2.5 px-5 text-right font-mono text-xs tabular-nums">
+                      {sub.question_count ?? 0}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

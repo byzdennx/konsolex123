@@ -83,46 +83,145 @@ function sanitizeAnswersPayload(raw: unknown): Record<string, string[]> {
   return result;
 }
 
+interface RoomJoinRow {
+  id: number;
+  subject_id: number | null;
+  title: string;
+  room_token: string;
+  duration_minutes: number;
+  show_result: number;
+  shuffle_questions: number;
+  max_violations: number;
+  status: string;
+  is_simulation: number;
+  simulation_question_type: 'multiple_choice' | 'complex_multiple_choice' | 'true_false' | null;
+  subject_name: string;
+  subject_code: string;
+}
+
+function getQuestionsForRoom(
+  db: ReturnType<typeof getDb>,
+  room: { id: number; is_simulation: number; simulation_question_type: string | null }
+): QuestionRow[] {
+  if (room.is_simulation === 1 && room.simulation_question_type) {
+    return db
+      .prepare(
+        `SELECT id, question_type, prompt, options_json, correct_answer_json, points, order_index
+         FROM questions
+         WHERE question_type = ?
+         ORDER BY subject_id ASC, order_index ASC, id ASC`
+      )
+      .all(room.simulation_question_type) as QuestionRow[];
+  }
+  return db
+    .prepare(
+      `SELECT id, question_type, prompt, options_json, correct_answer_json, points, order_index
+       FROM questions
+       WHERE exam_room_id = ?
+       ORDER BY order_index ASC, id ASC`
+    )
+    .all(room.id) as QuestionRow[];
+}
+
 // ============================================================================
 // STUDENT EXAM CLIENT ENDPOINTS (ANDROID RETROFIT / OKHTTP)
 // ============================================================================
 
+router.get('/exam/simulations', requireStudentAuth, (_req, res) => {
+  const db = getDb();
+  const simulations = db
+    .prepare(
+      `SELECT r.id, r.title, r.duration_minutes, r.show_result, r.shuffle_questions,
+        r.max_violations, r.status, r.simulation_question_type,
+        (SELECT COUNT(*) FROM questions q WHERE q.question_type = r.simulation_question_type) AS question_count
+       FROM exam_rooms r
+       WHERE r.is_simulation = 1
+       ORDER BY r.id ASC`
+    )
+    .all() as Array<{
+    id: number;
+    title: string;
+    duration_minutes: number;
+    show_result: number;
+    shuffle_questions: number;
+    max_violations: number;
+    status: string;
+    simulation_question_type: string;
+    question_count: number;
+  }>;
+
+  res.json({
+    simulations: simulations.map((sim) => ({
+      ...sim,
+      requires_token: false,
+      show_result: Boolean(sim.show_result),
+      shuffle_questions: Boolean(sim.shuffle_questions),
+    })),
+  });
+});
+
 router.post('/exam/join', requireStudentAuth, (req, res) => {
-  const token = sanitizePlainText(req.body?.room_token, 12).toUpperCase();
+  const rawToken = typeof req.body?.room_token === 'string' ? req.body.room_token : '';
+  const token = sanitizePlainText(rawToken, 12).toUpperCase();
+  const requestedRoomId = Number(req.body?.simulation_id ?? req.body?.exam_room_id ?? 0);
+  const requestedSimType = sanitizePlainText(req.body?.simulation_type, 32);
+  const resetSimulation = req.body?.reset_simulation === true;
   const deviceInfo = sanitizePlainText(req.body?.device_info, 120) || 'Android Client';
   const ip = getClientIp(req);
 
-  if (!/^[A-Z0-9]{4,10}$/.test(token)) {
-    res.status(400).json({ error: 'Format token ruangan tidak valid.' });
+  const db = getDb();
+  let room: RoomJoinRow | undefined;
+
+  if (token.length > 0) {
+    if (!/^[A-Z0-9]{4,10}$/.test(token)) {
+      res.status(400).json({ error: 'Format token ruangan tidak valid.' });
+      return;
+    }
+    room = db
+      .prepare(
+        `SELECT r.*,
+          COALESCE(s.name, 'Semua Mata Pelajaran') AS subject_name,
+          COALESCE(s.code, 'SIMULASI') AS subject_code
+         FROM exam_rooms r
+         LEFT JOIN subjects s ON s.id = r.subject_id
+         WHERE r.room_token = ?`
+      )
+      .get(token) as RoomJoinRow | undefined;
+  } else if (Number.isInteger(requestedRoomId) && requestedRoomId > 0) {
+    room = db
+      .prepare(
+        `SELECT r.*,
+          COALESCE(s.name, 'Semua Mata Pelajaran') AS subject_name,
+          COALESCE(s.code, 'SIMULASI') AS subject_code
+         FROM exam_rooms r
+         LEFT JOIN subjects s ON s.id = r.subject_id
+         WHERE r.id = ? AND r.is_simulation = 1`
+      )
+      .get(requestedRoomId) as RoomJoinRow | undefined;
+  } else if (
+    requestedSimType === 'multiple_choice' ||
+    requestedSimType === 'complex_multiple_choice' ||
+    requestedSimType === 'true_false'
+  ) {
+    room = db
+      .prepare(
+        `SELECT r.*,
+          COALESCE(s.name, 'Semua Mata Pelajaran') AS subject_name,
+          COALESCE(s.code, 'SIMULASI') AS subject_code
+         FROM exam_rooms r
+         LEFT JOIN subjects s ON s.id = r.subject_id
+         WHERE r.is_simulation = 1 AND r.simulation_question_type = ?`
+      )
+      .get(requestedSimType) as RoomJoinRow | undefined;
+  } else {
+    res.status(400).json({
+      error: 'Masukkan token ruang ujian atau pilih ruang simulasi.',
+    });
     return;
   }
 
-  const db = getDb();
-  const room = db
-    .prepare(
-      `SELECT r.*, s.name AS subject_name, s.code AS subject_code
-       FROM exam_rooms r
-       JOIN subjects s ON s.id = r.subject_id
-       WHERE r.room_token = ?`
-    )
-    .get(token) as
-    | {
-        id: number;
-        subject_id: number;
-        title: string;
-        room_token: string;
-        duration_minutes: number;
-        show_result: number;
-        shuffle_questions: number;
-        max_violations: number;
-        status: string;
-        subject_name: string;
-        subject_code: string;
-      }
-    | undefined;
-
   if (!room) {
-    res.status(404).json({ error: 'Token ruang ujian tidak ditemukan.' });
+    res.status(404).json({ error: 'Ruang ujian tidak ditemukan.' });
     return;
   }
   if (room.status !== 'active') {
@@ -135,14 +234,7 @@ router.post('/exam/join', requireStudentAuth, (req, res) => {
     return;
   }
 
-  const questions = db
-    .prepare(
-      `SELECT id, question_type, prompt, options_json, correct_answer_json, points, order_index
-       FROM questions
-       WHERE exam_room_id = ?
-       ORDER BY order_index ASC, id ASC`
-    )
-    .all(room.id) as QuestionRow[];
+  const questions = getQuestionsForRoom(db, room);
 
   const studentId = req.studentUser!.id;
   let session = db
@@ -158,8 +250,13 @@ router.post('/exam/join', requireStudentAuth, (req, res) => {
     | undefined;
 
   if (session && (session.status === 'submitted' || session.status === 'force_submitted')) {
-    res.status(409).json({ error: 'Anda sudah menyelesaikan ujian di ruangan ini.' });
-    return;
+    if (room.is_simulation === 1 && resetSimulation) {
+      db.prepare('DELETE FROM exam_sessions WHERE id = ?').run(session.id);
+      session = undefined;
+    } else {
+      res.status(409).json({ error: 'Anda sudah menyelesaikan ujian di ruangan ini.' });
+      return;
+    }
   }
 
   if (!session) {
@@ -181,10 +278,14 @@ router.post('/exam/join', requireStudentAuth, (req, res) => {
       actorType: 'student',
       actorId: studentId,
       actorUsername: req.studentUser!.username,
-      action: 'EXAM_SESSION_STARTED',
+      action: room.is_simulation === 1 ? 'SIMULATION_SESSION_STARTED' : 'EXAM_SESSION_STARTED',
       resourceType: 'exam_room',
       resourceId: room.id,
-      details: { room_token: room.room_token, device_info: deviceInfo },
+      details: {
+        room_token: room.is_simulation === 1 ? null : room.room_token,
+        is_simulation: Boolean(room.is_simulation),
+        device_info: deviceInfo,
+      },
       ipAddress: ip,
     });
   } else {
@@ -215,7 +316,10 @@ router.post('/exam/join', requireStudentAuth, (req, res) => {
     exam_room: {
       id: room.id,
       title: room.title,
-      room_token: room.room_token,
+      room_token: room.is_simulation === 1 ? null : room.room_token,
+      is_simulation: Boolean(room.is_simulation),
+      simulation_question_type: room.simulation_question_type,
+      requires_token: room.is_simulation !== 1,
       subject_code: room.subject_code,
       subject_name: room.subject_name,
       duration_minutes: room.duration_minutes,
@@ -243,7 +347,7 @@ router.post('/exam/heartbeat', requireStudentAuth, heartbeatRateLimiter, (req, r
   const db = getDb();
   const session = db
     .prepare(
-      `SELECT es.*, er.max_violations, er.show_result
+      `SELECT es.*, er.max_violations, er.show_result, er.is_simulation, er.simulation_question_type
        FROM exam_sessions es
        JOIN exam_rooms er ON er.id = es.exam_room_id
        WHERE es.exam_room_id = ? AND es.student_id = ?`
@@ -258,6 +362,8 @@ router.post('/exam/heartbeat', requireStudentAuth, heartbeatRateLimiter, (req, r
         answers_json: string;
         max_violations: number;
         show_result: number;
+        is_simulation: number;
+        simulation_question_type: string | null;
       }
     | undefined;
 
@@ -302,9 +408,11 @@ router.post('/exam/heartbeat', requireStudentAuth, heartbeatRateLimiter, (req, r
 
   // Auto-force-submit if violations reach limit
   if (nextViolations >= session.max_violations) {
-    const questions = db
-      .prepare('SELECT id, question_type, prompt, options_json, correct_answer_json, points, order_index FROM questions WHERE exam_room_id = ?')
-      .all(examRoomId) as QuestionRow[];
+    const questions = getQuestionsForRoom(db, {
+      id: examRoomId,
+      is_simulation: session.is_simulation,
+      simulation_question_type: session.simulation_question_type,
+    });
     const graded = gradeExamAnswers(questions, JSON.parse(nextAnswersJson || '{}'));
 
     db.prepare(
@@ -381,8 +489,16 @@ router.post('/exam/submit', requireStudentAuth, submitRateLimiter, (req, res) =>
 
   const db = getDb();
   const room = db
-    .prepare('SELECT id, title, show_result FROM exam_rooms WHERE id = ?')
-    .get(examRoomId) as { id: number; title: string; show_result: number } | undefined;
+    .prepare('SELECT id, title, show_result, is_simulation, simulation_question_type FROM exam_rooms WHERE id = ?')
+    .get(examRoomId) as
+    | {
+        id: number;
+        title: string;
+        show_result: number;
+        is_simulation: number;
+        simulation_question_type: string | null;
+      }
+    | undefined;
 
   if (!room) {
     res.status(404).json({ error: 'Ruang ujian tidak ditemukan.' });
@@ -433,11 +549,7 @@ router.post('/exam/submit', requireStudentAuth, submitRateLimiter, (req, res) =>
       ? sanitizeAnswersPayload(req.body.answers)
       : (JSON.parse(session.answers_json || '{}') as Record<string, string[]>);
 
-  const questions = db
-    .prepare(
-      'SELECT id, question_type, prompt, options_json, correct_answer_json, points, order_index FROM questions WHERE exam_room_id = ?'
-    )
-    .all(examRoomId) as QuestionRow[];
+  const questions = getQuestionsForRoom(db, room);
 
   const graded = gradeExamAnswers(questions, submittedAnswers);
 
@@ -508,7 +620,7 @@ router.get('/monitoring/sessions', requireStaffAuth, requireRole('admin', 'teach
   let sql = `
     SELECT es.*,
       st.nisn, st.username AS student_username, st.full_name AS student_name, st.class_name,
-      er.title AS room_title, er.room_token, er.max_violations, er.show_result,
+      er.title AS room_title, er.room_token, er.max_violations, er.show_result, er.is_simulation,
       CAST((julianday('now') - julianday(es.last_heartbeat_at)) * 86400 AS INTEGER) AS seconds_since_heartbeat
     FROM exam_sessions es
     JOIN students st ON st.id = es.student_id
@@ -576,9 +688,22 @@ router.post(
 
     const db = getDb();
     const session = db
-      .prepare('SELECT * FROM exam_sessions WHERE id = ?')
+      .prepare(
+        `SELECT es.id, es.exam_room_id, es.status, es.answers_json,
+                er.is_simulation, er.simulation_question_type
+         FROM exam_sessions es
+         JOIN exam_rooms er ON er.id = es.exam_room_id
+         WHERE es.id = ?`
+      )
       .get(sessionId) as
-      | { id: number; exam_room_id: number; status: string; answers_json: string }
+      | {
+          id: number;
+          exam_room_id: number;
+          status: string;
+          answers_json: string;
+          is_simulation: number;
+          simulation_question_type: string | null;
+        }
       | undefined;
 
     if (!session) {
@@ -590,11 +715,11 @@ router.post(
       return;
     }
 
-    const questions = db
-      .prepare(
-        'SELECT id, question_type, prompt, options_json, correct_answer_json, points, order_index FROM questions WHERE exam_room_id = ?'
-      )
-      .all(session.exam_room_id) as QuestionRow[];
+    const questions = getQuestionsForRoom(db, {
+      id: session.exam_room_id,
+      is_simulation: session.is_simulation,
+      simulation_question_type: session.simulation_question_type,
+    });
     const graded = gradeExamAnswers(questions, JSON.parse(session.answers_json || '{}'));
 
     db.prepare(

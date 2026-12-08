@@ -57,9 +57,10 @@ export function QuestionBankPanel() {
         setSubjectId(subRes.subjects[0].id);
         setBulkSubjectId(subRes.subjects[0].id);
       }
-      if (roomRes.rooms.length > 0 && examRoomId === 0) {
-        setExamRoomId(roomRes.rooms[0].id);
-        setBulkRoomId(roomRes.rooms[0].id);
+      const regularRooms = roomRes.rooms.filter((r) => r.is_simulation !== 1);
+      if (regularRooms.length > 0 && examRoomId === 0) {
+        setExamRoomId(regularRooms[0].id);
+        setBulkRoomId(regularRooms[0].id);
       }
     } catch (err) {
       setFeedback({
@@ -371,11 +372,15 @@ export function QuestionBankPanel() {
                 onChange={(e) => setBulkSubjectId(Number(e.target.value))}
                 className="w-full rounded-md border border-[#D4D4CE] bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#1F6B4E]"
               >
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code} — {s.name}
-                  </option>
-                ))}
+                {subjects.length === 0 ? (
+                  <option value={0}>Belum ada mata pelajaran</option>
+                ) : (
+                  subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code} — {s.name}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
             <div>
@@ -385,11 +390,14 @@ export function QuestionBankPanel() {
                 onChange={(e) => setBulkRoomId(Number(e.target.value))}
                 className="w-full rounded-md border border-[#D4D4CE] bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#1F6B4E]"
               >
-                {rooms.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.room_token} — {r.title}
-                  </option>
-                ))}
+                <option value={0}>Bank Soal Umum (Otomatis masuk Simulasi)</option>
+                {rooms
+                  .filter((r) => r.is_simulation !== 1)
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.room_token} — {r.title}
+                    </option>
+                  ))}
               </select>
             </div>
             <div>
@@ -457,11 +465,15 @@ export function QuestionBankPanel() {
                 onChange={(e) => setSubjectId(Number(e.target.value))}
                 className="w-full rounded-md border border-[#D4D4CE] bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#1F6B4E]"
               >
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code} — {s.name}
-                  </option>
-                ))}
+                {subjects.length === 0 ? (
+                  <option value={0}>Belum ada mata pelajaran</option>
+                ) : (
+                  subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code} — {s.name}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
             <div>
@@ -471,11 +483,14 @@ export function QuestionBankPanel() {
                 onChange={(e) => setExamRoomId(Number(e.target.value))}
                 className="w-full rounded-md border border-[#D4D4CE] bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#1F6B4E]"
               >
-                {rooms.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.room_token} — {r.title}
-                  </option>
-                ))}
+                <option value={0}>Bank Soal Umum (Otomatis masuk Simulasi)</option>
+                {rooms
+                  .filter((r) => r.is_simulation !== 1)
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.room_token} — {r.title}
+                    </option>
+                  ))}
               </select>
             </div>
             <div>
@@ -600,7 +615,7 @@ export function QuestionBankPanel() {
             <option value="">Semua Ruang Ujian</option>
             {rooms.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.room_token} — {r.title}
+                {r.is_simulation === 1 ? `Simulasi — ${r.title}` : `${r.room_token} — ${r.title}`}
               </option>
             ))}
           </select>

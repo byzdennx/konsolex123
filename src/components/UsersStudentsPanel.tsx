@@ -467,6 +467,12 @@ export function UsersStudentsPanel({ currentRole, currentUserId }: UsersStudents
                         Memuat daftar peserta...
                       </td>
                     </tr>
+                  ) : students.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-[#5C5E57]">
+                        Belum ada akun peserta ujian. Tambahkan manual atau import dari Excel/CSV.
+                      </td>
+                    </tr>
                   ) : (
                     students.map((st) => (
                       <tr key={st.id} className="hover:bg-[#FAFAF8]">

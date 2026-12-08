@@ -66,20 +66,24 @@ router.get('/results', ...staffGuard, (req, res) => {
   const examRoomId = req.query.exam_room_id ? Number(req.query.exam_room_id) : null;
   const subjectId = req.query.subject_id ? Number(req.query.subject_id) : null;
   const studentId = req.query.student_id ? Number(req.query.student_id) : null;
+  const className = sanitizePlainText(req.query.class_name, 40);
 
   let sql = `
     SELECT es.id, es.exam_room_id, es.student_id, es.status, es.started_at, es.submitted_at,
       es.violation_count, es.score, es.max_score, es.correct_count, es.total_questions,
       st.nisn, st.username AS student_username, st.full_name AS student_name, st.class_name,
       er.title AS room_title, er.room_token, er.show_result,
-      s.id AS subject_id, s.code AS subject_code, s.name AS subject_name
+      er.is_simulation, er.simulation_question_type,
+      COALESCE(s.id, 0) AS subject_id,
+      COALESCE(s.code, 'SIMULASI') AS subject_code,
+      COALESCE(s.name, 'Semua Mata Pelajaran') AS subject_name
     FROM exam_sessions es
     JOIN students st ON st.id = es.student_id
     JOIN exam_rooms er ON er.id = es.exam_room_id
-    JOIN subjects s ON s.id = er.subject_id
+    LEFT JOIN subjects s ON s.id = er.subject_id
     WHERE es.status IN ('submitted', 'force_submitted')
   `;
-  const params: number[] = [];
+  const params: Array<number | string> = [];
 
   if (examRoomId && Number.isInteger(examRoomId)) {
     sql += ' AND es.exam_room_id = ?';
@@ -93,10 +97,57 @@ router.get('/results', ...staffGuard, (req, res) => {
     sql += ' AND st.id = ?';
     params.push(studentId);
   }
+  if (className) {
+    sql += ' AND st.class_name = ?';
+    params.push(className);
+  }
   sql += ' ORDER BY es.submitted_at DESC';
 
   const results = db.prepare(sql).all(...params);
-  res.json({ results });
+  const kkmRow = db
+    .prepare('SELECT kkm_score FROM school_settings WHERE id = 1')
+    .get() as { kkm_score?: number } | undefined;
+  const classRows = db
+    .prepare(
+      `SELECT DISTINCT class_name FROM students
+       WHERE class_name IS NOT NULL AND TRIM(class_name) != ''
+       ORDER BY class_name ASC`
+    )
+    .all() as Array<{ class_name: string }>;
+
+  res.json({
+    results,
+    kkm: typeof kkmRow?.kkm_score === 'number' ? kkmRow.kkm_score : 75,
+    classes: classRows.map((c) => c.class_name),
+  });
+});
+
+router.put('/settings/kkm', ...staffGuard, (req, res) => {
+  const kkmRaw = Number(req.body?.kkm);
+  if (!Number.isFinite(kkmRaw) || kkmRaw < 0 || kkmRaw > 100) {
+    res.status(400).json({ error: 'Nilai KKM harus berupa angka antara 0 hingga 100.' });
+    return;
+  }
+  const kkm = Math.round(kkmRaw * 100) / 100;
+  const db = getDb();
+  db.prepare(
+    `UPDATE school_settings
+     SET kkm_score = ?, updated_by = ?, updated_at = datetime('now')
+     WHERE id = 1`
+  ).run(kkm, req.staffUser!.id);
+
+  logAuditEvent({
+    actorType: 'staff',
+    actorId: req.staffUser!.id,
+    actorUsername: req.staffUser!.username,
+    action: 'KKM_UPDATED',
+    resourceType: 'school_settings',
+    resourceId: 1,
+    details: { kkm },
+    ipAddress: getClientIp(req),
+  });
+
+  res.json({ ok: true, kkm });
 });
 
 router.delete('/results/:sessionId', requireStaffAuth, requireRole('admin'), (req, res) => {
@@ -145,6 +196,19 @@ router.get('/analytics/item-analysis', ...staffGuard, (req, res) => {
   const db = getDb();
   const examRoomId = req.query.exam_room_id ? Number(req.query.exam_room_id) : null;
   const subjectId = req.query.subject_id ? Number(req.query.subject_id) : null;
+  const className = sanitizePlainText(req.query.class_name, 40);
+
+  let targetSimulationRoom: { id: number; simulation_question_type: string | null } | undefined;
+  if (examRoomId && Number.isInteger(examRoomId)) {
+    const rm = db
+      .prepare('SELECT id, is_simulation, simulation_question_type FROM exam_rooms WHERE id = ?')
+      .get(examRoomId) as
+      | { id: number; is_simulation: number; simulation_question_type: string | null }
+      | undefined;
+    if (rm?.is_simulation === 1) {
+      targetSimulationRoom = rm;
+    }
+  }
 
   let qSql = `
     SELECT q.id, q.exam_room_id, q.subject_id, q.question_type, q.prompt, q.options_json, q.correct_answer_json, q.points,
@@ -154,8 +218,11 @@ router.get('/analytics/item-analysis', ...staffGuard, (req, res) => {
     LEFT JOIN exam_rooms er ON er.id = q.exam_room_id
     WHERE 1=1
   `;
-  const qParams: number[] = [];
-  if (examRoomId && Number.isInteger(examRoomId)) {
+  const qParams: Array<number | string> = [];
+  if (targetSimulationRoom?.simulation_question_type) {
+    qSql += ' AND q.question_type = ?';
+    qParams.push(targetSimulationRoom.simulation_question_type);
+  } else if (examRoomId && Number.isInteger(examRoomId)) {
     qSql += ' AND q.exam_room_id = ?';
     qParams.push(examRoomId);
   }
@@ -178,17 +245,39 @@ router.get('/analytics/item-analysis', ...staffGuard, (req, res) => {
     room_title: string | null;
   }>;
 
-  const sessions = db
-    .prepare(
-      `SELECT exam_room_id, answers_json
-       FROM exam_sessions
-       WHERE status IN ('submitted', 'force_submitted')`
-    )
-    .all() as Array<{ exam_room_id: number; answers_json: string }>;
+  let sessSql = `
+    SELECT es.exam_room_id, es.answers_json, er.is_simulation, er.simulation_question_type
+    FROM exam_sessions es
+    JOIN exam_rooms er ON er.id = es.exam_room_id
+    JOIN students st ON st.id = es.student_id
+    WHERE es.status IN ('submitted', 'force_submitted')
+  `;
+  const sessParams: string[] = [];
+  if (className) {
+    sessSql += ' AND st.class_name = ?';
+    sessParams.push(className);
+  }
+  const sessions = db.prepare(sessSql).all(...sessParams) as Array<{
+    exam_room_id: number;
+    answers_json: string;
+    is_simulation: number;
+    simulation_question_type: string | null;
+  }>;
 
   const analysis = questions.map((q) => {
     const expected = (JSON.parse(q.correct_answer_json) as string[]).slice().sort();
-    const relevantSessions = sessions.filter((s) => s.exam_room_id === q.exam_room_id);
+    const relevantSessions = sessions.filter((s) => {
+      if (targetSimulationRoom) {
+        return s.exam_room_id === targetSimulationRoom.id;
+      }
+      if (examRoomId && Number.isInteger(examRoomId)) {
+        return s.exam_room_id === examRoomId;
+      }
+      return (
+        s.exam_room_id === q.exam_room_id ||
+        (s.is_simulation === 1 && s.simulation_question_type === q.question_type)
+      );
+    });
 
     let totalAttempts = 0;
     let correctAttempts = 0;

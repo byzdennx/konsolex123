@@ -124,14 +124,21 @@ router.get('/exam-rooms', ...staffGuard, (_req, res) => {
   const rooms = db
     .prepare(
       `SELECT r.*,
-        s.code AS subject_code,
-        s.name AS subject_name,
-        s.grade_level AS subject_grade,
-        (SELECT COUNT(*) FROM questions q WHERE q.exam_room_id = r.id) AS question_count,
+        COALESCE(s.code, 'SIMULASI') AS subject_code,
+        COALESCE(s.name, 'Semua Mata Pelajaran') AS subject_name,
+        COALESCE(s.grade_level, 'Simulasi') AS subject_grade,
+        CASE
+          WHEN r.is_simulation = 1 THEN (
+            SELECT COUNT(*) FROM questions q WHERE q.question_type = r.simulation_question_type
+          )
+          ELSE (
+            SELECT COUNT(*) FROM questions q WHERE q.exam_room_id = r.id
+          )
+        END AS question_count,
         (SELECT COUNT(*) FROM exam_sessions es WHERE es.exam_room_id = r.id) AS session_count
        FROM exam_rooms r
-       JOIN subjects s ON s.id = r.subject_id
-       ORDER BY r.created_at DESC`
+       LEFT JOIN subjects s ON s.id = r.subject_id
+       ORDER BY r.is_simulation DESC, r.id ASC`
     )
     .all();
   res.json({ rooms });
@@ -252,6 +259,8 @@ router.patch('/exam-rooms/:id', ...staffGuard, (req, res) => {
         shuffle_questions: number;
         max_violations: number;
         status: string;
+        is_simulation: number;
+        simulation_question_type: string | null;
       }
     | undefined;
 
@@ -288,7 +297,12 @@ router.patch('/exam-rooms/:id', ...staffGuard, (req, res) => {
     req.body?.status === 'draft' || req.body?.status === 'active' || req.body?.status === 'closed'
       ? req.body.status
       : existing.status;
-  const roomToken = req.body?.regenerate_token ? generateRoomToken() : existing.room_token;
+  const roomToken =
+    existing.is_simulation === 1
+      ? existing.room_token
+      : req.body?.regenerate_token
+        ? generateRoomToken()
+        : existing.room_token;
   const scheduledStart =
     req.body?.scheduled_start !== undefined
       ? sanitizePlainText(req.body.scheduled_start, 40)
@@ -324,10 +338,21 @@ router.patch('/exam-rooms/:id', ...staffGuard, (req, res) => {
 
   const updated = db
     .prepare(
-      `SELECT r.*, s.code AS subject_code, s.name AS subject_name, s.grade_level AS subject_grade,
-        (SELECT COUNT(*) FROM questions q WHERE q.exam_room_id = r.id) AS question_count,
+      `SELECT r.*,
+        COALESCE(s.code, 'SIMULASI') AS subject_code,
+        COALESCE(s.name, 'Semua Mata Pelajaran') AS subject_name,
+        COALESCE(s.grade_level, 'Simulasi') AS subject_grade,
+        CASE
+          WHEN r.is_simulation = 1 THEN (
+            SELECT COUNT(*) FROM questions q WHERE q.question_type = r.simulation_question_type
+          )
+          ELSE (
+            SELECT COUNT(*) FROM questions q WHERE q.exam_room_id = r.id
+          )
+        END AS question_count,
         (SELECT COUNT(*) FROM exam_sessions es WHERE es.exam_room_id = r.id) AS session_count
-       FROM exam_rooms r JOIN subjects s ON s.id = r.subject_id
+       FROM exam_rooms r
+       LEFT JOIN subjects s ON s.id = r.subject_id
        WHERE r.id = ?`
     )
     .get(roomId);
@@ -353,11 +378,19 @@ router.delete('/exam-rooms/:id', requireStaffAuth, requireRole('admin'), (req, r
     return;
   }
   const db = getDb();
-  const room = db.prepare('SELECT id, title, room_token FROM exam_rooms WHERE id = ?').get(roomId) as
-    | { id: number; title: string; room_token: string }
+  const room = db
+    .prepare('SELECT id, title, room_token, is_simulation FROM exam_rooms WHERE id = ?')
+    .get(roomId) as
+    | { id: number; title: string; room_token: string; is_simulation: number }
     | undefined;
   if (!room) {
     res.status(404).json({ error: 'Ruang ujian tidak ditemukan.' });
+    return;
+  }
+  if (room.is_simulation === 1) {
+    res.status(403).json({
+      error: 'Ruang ujian simulasi bersifat permanen dan tidak dapat dihapus.',
+    });
     return;
   }
 
@@ -487,11 +520,21 @@ router.get('/questions', ...staffGuard, (req, res) => {
     LEFT JOIN exam_rooms r ON r.id = q.exam_room_id
     WHERE 1=1
   `;
-  const params: number[] = [];
+  const params: Array<number | string> = [];
 
   if (roomId && Number.isInteger(roomId)) {
-    sql += ' AND q.exam_room_id = ?';
-    params.push(roomId);
+    const targetRoom = db
+      .prepare('SELECT id, is_simulation, simulation_question_type FROM exam_rooms WHERE id = ?')
+      .get(roomId) as
+      | { id: number; is_simulation: number; simulation_question_type: string | null }
+      | undefined;
+    if (targetRoom?.is_simulation === 1 && targetRoom.simulation_question_type) {
+      sql += ' AND q.question_type = ?';
+      params.push(targetRoom.simulation_question_type);
+    } else {
+      sql += ' AND q.exam_room_id = ?';
+      params.push(roomId);
+    }
   }
   if (subjectId && Number.isInteger(subjectId)) {
     sql += ' AND q.subject_id = ?';

@@ -44,6 +44,8 @@ export interface ExamRoom {
   shuffle_questions: number;
   max_violations: number;
   status: 'draft' | 'active' | 'closed';
+  is_simulation?: number;
+  simulation_question_type?: QuestionType | null;
   question_count: number;
   session_count: number;
   created_at: string;
@@ -104,6 +106,7 @@ export interface MonitoringSession {
   room_token: string;
   max_violations: number;
   show_result: number;
+  is_simulation?: number;
   seconds_since_heartbeat: number;
   connection_health: 'online' | 'idle' | 'disconnected' | 'finished';
 }
@@ -127,6 +130,8 @@ export interface ExamResultRow {
   room_title: string;
   room_token: string;
   show_result: number;
+  is_simulation?: number;
+  simulation_question_type?: QuestionType | null;
   subject_id: number;
   subject_code: string;
   subject_name: string;

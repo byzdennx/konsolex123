@@ -10,9 +10,9 @@ interface AuthGateProps {
 
 export function AuthGate({ needsSetup, onAuthenticated }: AuthGateProps) {
   const [setupMode, setSetupMode] = useState(needsSetup);
-  const [username, setUsername] = useState(needsSetup ? 'admin' : '');
-  const [email, setEmail] = useState(needsSetup ? 'admin@sekolah.sch.id' : '');
-  const [fullName, setFullName] = useState(needsSetup ? 'Administrator Sekolah' : '');
+  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);

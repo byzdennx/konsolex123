@@ -51,8 +51,9 @@ Terapkan bahasa visual **Light Natural** yang tenang, tegas, fungsional, dan beb
 
 ### Layar 3: Halaman Home & Join Ruang Ujian
 - Segera setelah Login Siswa berhasil masuk ke Layar 3, **aktifkan System App Pinning (`startLockTask()`)** dan **Proteksi Anti-Floating App**.
-- Menampilkan profil peserta (`full_name`, `nisn`, `class_name`), status koneksi ke server sekolah, serta input **Token Ruang Ujian** (6 karakter huruf kapital/angka).
-- Tombol **"Masuk Ruang Ujian"** memanggil `POST /api/exam/join` dengan header `Authorization: Bearer <token>`.
+- Menampilkan profil peserta (`full_name`, `nisn`, `class_name`), status koneksi ke server sekolah, **Jadwal Ujian** (`GET /api/jadwal`), serta dua bagian untuk masuk ke ruang ujian:
+  1. **Ruang Ujian Reguler (Pakai Token)**: Input **Token Ruang Ujian** (6 karakter huruf kapital/angka) + tombol **"Masuk Ruang Ujian"** yang memanggil `POST /api/exam/join` dengan `room_token`.
+  2. **Ruang Ujian Simulasi (Tanpa Token)**: Muat daftar 3 ruang simulasi permanen dari `GET /api/exam/simulations` (1. Pilihan Ganda semua mapel, 2. Pilihan Ganda Kompleks semua mapel, 3. Benar/Salah semua mapel). Siswa dapat langsung menekan tombol **"Mulai Simulasi"** pada salah satu dari 3 kartu simulasi tanpa mengetik token (`POST /api/exam/join` dengan `simulation_id` dan `reset_simulation = true`).
 - Tombol **"Keluar / Logout"** melepas App Pinning secara sah (`stopLockTask()` setelah konfirmasi) dan kembali ke Layar Login.
 - **Status Keyboard**: Keyboard lunak (IME) **MASIH DIIZINKAN** hanya untuk mengetik token ruangan.
 
@@ -149,9 +150,14 @@ Gunakan Retrofit2 + OkHttp3 dengan interceptor `Authorization: Bearer <token>` (
      }
      ```
 
-4. **Gabung Ruang Ujian (Layar 3)**: `POST /api/exam/join`
+4. **Daftar Ruang Simulasi Tanpa Token (Layar 3)**: `GET /api/exam/simulations`
    - Headers: `Authorization: Bearer <token>`
-   - Request: `{ "room_token": "MTK842", "device_info": "Android 14 · Samsung Galaxy Tab A9" }`
+   - Response `200`: `{ "simulations": [ { "id": 1, "title": "Simulasi 1 — Pilihan Ganda (Semua Mapel)", "duration_minutes": 60, "show_result": true, "simulation_question_type": "multiple_choice", "question_count": 25, "requires_token": false } ] }`
+
+5. **Gabung Ruang Ujian / Simulasi (Layar 3)**: `POST /api/exam/join`
+   - Headers: `Authorization: Bearer <token>`
+   - Request Reguler: `{ "room_token": "MTK842", "device_info": "Android 14 · Samsung Galaxy Tab A9" }`
+   - Request Simulasi (tanpa token): `{ "simulation_id": 1, "reset_simulation": true, "device_info": "Android 14 · Samsung Galaxy Tab A9" }`
    - Response `200`:
      ```json
      {
@@ -163,7 +169,7 @@ Gunakan Retrofit2 + OkHttp3 dengan interceptor `Authorization: Bearer <token>` (
      }
      ```
 
-5. **Heartbeat & Pelaporan Pelanggaran (Layar 4, setiap 15 detik)**: `POST /api/exam/heartbeat`
+6. **Heartbeat & Pelaporan Pelanggaran (Layar 4, setiap 15 detik)**: `POST /api/exam/heartbeat`
    - Headers: `Authorization: Bearer <token>`
    - Request:
      ```json
@@ -181,7 +187,7 @@ Gunakan Retrofit2 + OkHttp3 dengan interceptor `Authorization: Bearer <token>` (
      { "status": "in_progress", "force_submitted": false, "remaining_seconds": 5340, "violation_count": 1, "max_violations": 3 }
      ```
 
-6. **Submit Jawaban & Auto-Submit Saat Timer 0 (Layar 4)**: `POST /api/exam/submit`
+7. **Submit Jawaban & Auto-Submit Saat Timer 0 (Layar 4)**: `POST /api/exam/submit`
    - Headers: `Authorization: Bearer <token>`
    - Request:
      ```json
@@ -192,7 +198,7 @@ Gunakan Retrofit2 + OkHttp3 dengan interceptor `Authorization: Bearer <token>` (
    - Response `200` (jika `show_result = true`):
      `{ "submitted": true, "auto_submitted": false, "show_result": true, "score_hidden": false, "score": 100, "max_score": 45, "correct_count": 4, "total_questions": 4 }`
 
-7. **Ambil Jadwal Ujian Sekolah (Layar 3 / Home)**: `GET /api/jadwal` (dan alias `GET /api/jadwal/excel`)
+8. **Ambil Jadwal Ujian Sekolah (Layar 3 / Home)**: `GET /api/jadwal` (dan alias `GET /api/jadwal/excel`)
    - Endpoint publik untuk menampilkan jadwal ujian yang dikonfigurasi sekolah.
    - Respons dapat berupa 2 bentuk:
      - Jika sekolah memilih mode Gambar: `{ "img": "https://example.com/example.png" }` -> tampilkan gambar jadwal dengan Coil/Glide.

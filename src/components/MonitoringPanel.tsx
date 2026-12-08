@@ -90,7 +90,7 @@ export function MonitoringPanel() {
             <option value="">Semua Ruang Ujian</option>
             {rooms.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.room_token} — {r.title}
+                {r.is_simulation === 1 ? `Simulasi — ${r.title}` : `${r.room_token} — ${r.title}`}
               </option>
             ))}
           </select>
@@ -176,7 +176,9 @@ export function MonitoringPanel() {
                       </div>
                     </td>
                     <td className="py-3 px-4 text-xs text-[#5C5E57]">
-                      <div className="font-mono font-semibold text-[#1C1D1A]">{s.room_token}</div>
+                      <div className="font-mono font-semibold text-[#1C1D1A]">
+                        {s.is_simulation === 1 ? 'Tanpa Token (Simulasi)' : s.room_token}
+                      </div>
                       <div className="truncate max-w-[200px]">{s.room_title}</div>
                     </td>
                     <td className="py-3 px-4 text-xs font-medium">
