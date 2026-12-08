@@ -1,0 +1,168 @@
+import { getDb } from './index.ts';
+
+interface Migration {
+  version: number;
+  name: string;
+  sql: string;
+}
+
+const MIGRATIONS: Migration[] = [
+  {
+    version: 1,
+    name: 'initial_myexam_schema',
+    sql: `
+      CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT NOT NULL UNIQUE,
+        email TEXT NOT NULL UNIQUE,
+        full_name TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK(role IN ('admin', 'teacher')),
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS subjects (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        grade_level TEXT NOT NULL,
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS exam_rooms (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        room_token TEXT NOT NULL UNIQUE,
+        scheduled_start TEXT NOT NULL,
+        scheduled_end TEXT NOT NULL,
+        duration_minutes INTEGER NOT NULL CHECK(duration_minutes BETWEEN 5 AND 360),
+        show_result INTEGER NOT NULL DEFAULT 0 CHECK(show_result IN (0, 1)),
+        shuffle_questions INTEGER NOT NULL DEFAULT 1 CHECK(shuffle_questions IN (0, 1)),
+        max_violations INTEGER NOT NULL DEFAULT 3 CHECK(max_violations BETWEEN 1 AND 20),
+        status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'active', 'closed')),
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS questions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        exam_room_id INTEGER REFERENCES exam_rooms(id) ON DELETE CASCADE,
+        question_type TEXT NOT NULL CHECK(question_type IN ('multiple_choice', 'complex_multiple_choice', 'true_false')),
+        prompt TEXT NOT NULL,
+        options_json TEXT NOT NULL,
+        correct_answer_json TEXT NOT NULL,
+        points REAL NOT NULL DEFAULT 1.0 CHECK(points > 0),
+        order_index INTEGER NOT NULL DEFAULT 0,
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS students (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nisn TEXT NOT NULL UNIQUE,
+        username TEXT NOT NULL UNIQUE,
+        full_name TEXT NOT NULL,
+        class_name TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS exam_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        exam_room_id INTEGER NOT NULL REFERENCES exam_rooms(id) ON DELETE CASCADE,
+        student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+        status TEXT NOT NULL DEFAULT 'in_progress' CHECK(status IN ('in_progress', 'submitted', 'force_submitted', 'disconnected')),
+        started_at TEXT NOT NULL DEFAULT (datetime('now')),
+        submitted_at TEXT,
+        remaining_seconds INTEGER NOT NULL DEFAULT 0,
+        last_heartbeat_at TEXT NOT NULL DEFAULT (datetime('now')),
+        violation_count INTEGER NOT NULL DEFAULT 0,
+        last_violation_reason TEXT,
+        device_info TEXT,
+        ip_address TEXT,
+        answers_json TEXT NOT NULL DEFAULT '{}',
+        score REAL,
+        max_score REAL,
+        correct_count INTEGER,
+        total_questions INTEGER,
+        UNIQUE(exam_room_id, student_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        actor_type TEXT NOT NULL CHECK(actor_type IN ('staff', 'student', 'system')),
+        actor_id INTEGER,
+        actor_username TEXT NOT NULL,
+        action TEXT NOT NULL,
+        resource_type TEXT NOT NULL,
+        resource_id TEXT,
+        details_json TEXT NOT NULL DEFAULT '{}',
+        ip_address TEXT NOT NULL DEFAULT 'unknown',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_exam_rooms_token ON exam_rooms(room_token);
+      CREATE INDEX IF NOT EXISTS idx_questions_room ON questions(exam_room_id);
+      CREATE INDEX IF NOT EXISTS idx_questions_subject ON questions(subject_id);
+      CREATE INDEX IF NOT EXISTS idx_sessions_room ON exam_sessions(exam_room_id);
+      CREATE INDEX IF NOT EXISTS idx_sessions_student ON exam_sessions(student_id);
+      CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+    `,
+  },
+  {
+    version: 2,
+    name: 'school_whitelist_and_access_key',
+    sql: `
+      CREATE TABLE IF NOT EXISTS school_settings (
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        school_name TEXT NOT NULL DEFAULT '',
+        domain_url TEXT NOT NULL DEFAULT '',
+        access_key TEXT NOT NULL DEFAULT '',
+        whitelist_submitted_at TEXT,
+        updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      INSERT OR IGNORE INTO school_settings (id, school_name, domain_url, access_key)
+      VALUES (1, '', '', '');
+    `,
+  },
+];
+
+export function runMigrations(): void {
+  const db = getDb();
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+
+  const appliedRows = db
+    .prepare('SELECT version FROM schema_migrations')
+    .all() as Array<{ version: number }>;
+  const appliedSet = new Set(appliedRows.map((row) => row.version));
+
+  for (const migration of MIGRATIONS) {
+    if (appliedSet.has(migration.version)) continue;
+
+    const applyTx = db.transaction(() => {
+      db.exec(migration.sql);
+      db.prepare('INSERT INTO schema_migrations (version, name) VALUES (?, ?)').run(
+        migration.version,
+        migration.name
+      );
+    });
+    applyTx();
+  }
+}

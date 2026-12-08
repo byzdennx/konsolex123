@@ -1,0 +1,6 @@
+{
+  "name": "MyExam",
+  "description": "Open-source standalone school exam server and management dashboard for Node.js, Railway, VPS, and Docker.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
