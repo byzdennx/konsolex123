@@ -35,7 +35,7 @@ cp .env.example .env
 
 1. Push repositori `myexam-server` ke GitHub/GitLab sekolah.
 2. Buat proyek baru di **Railway** -> **Deploy from GitHub repo**.
-3. File `railway.json` sudah otomatis mengatur `buildCommand` (`npm ci && npm run build`), `startCommand` (`node server.ts`), dan `healthcheckPath` (`/api/health`).
+3. File `railway.json` sudah otomatis mengatur `buildCommand` (`npm install` / `npm ci && npm run build`), `startCommand` (`node server.ts`), dan `healthcheckPath` (`/api/health`).
 4. Tambahkan **Persistent Volume** di Railway dengan mount path `/app/data` agar file database SQLite tidak hilang saat redeploy.
 5. Atur **Variables** di Railway:
    - `NODE_ENV=production`
@@ -62,7 +62,7 @@ sudo npm install -g pm2
 ```bash
 git clone <url-repositori-myexam-server> /var/www/myexam-server
 cd /var/www/myexam-server
-npm ci
+npm install --no-audit --no-fund
 npm run build
 cp .env.example .env
 nano .env # Isi JWT_SECRET, DEFAULT_ADMIN_PASSWORD, dan CORS_ALLOWED_ORIGINS

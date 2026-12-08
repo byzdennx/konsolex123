@@ -45,24 +45,6 @@ Memeriksa kesiapan server dan koneksi database SQLite.
 }
 ```
 
-### `POST /api/auth/verify-access-key` (Validasi Kode Akses Sekolah di Android)
-Dipanggil di halaman **Akses Key** aplikasi Android sebelum menuju halaman Login Siswa.
-- **Headers**: `Content-Type: application/json`
-- **Request Body**:
-```json
-{
-  "access_key": "MYX-8K4P2M9Q"
-}
-```
-- **Response `200 OK`**:
-```json
-{
-  "valid": true,
-  "school_name": "SMA Negeri 1 Nusantara",
-  "domain_url": "https://ujian.sman1.sch.id"
-}
-```
-
 ### `POST /api/auth/student-login` (Aplikasi Android Peserta)
 - **Headers**: `Content-Type: application/json`
 - **Request Body** (bisa menggunakan `username` atau `nisn`):

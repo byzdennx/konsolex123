@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { logAuditEvent } from '../db/audit.ts';
 import { getDb } from '../db/index.ts';
 import { requireRole, requireStaffAuth } from '../middleware/auth.ts';
+import { createRateLimiter } from '../middleware/rateLimit.ts';
 import { getClientIp, sanitizePlainText } from '../security/validation.ts';
 
 const router = Router();
@@ -334,6 +335,73 @@ router.put('/settings/access-key', ...staffGuard, (req, res) => {
     .get();
 
   res.json({ settings: updated });
+});
+
+const relayRateLimiter = createRateLimiter({
+  name: 'whitelist-relay',
+  windowMs: 60 * 1000,
+  maxRequests: 5,
+});
+
+const FORMSUBMIT_TARGET_URL = 'https://formsubmit.co/ajax/deandrisiburian@gmail.com';
+
+router.post('/settings/relay-whitelist', ...staffGuard, relayRateLimiter, async (req, res) => {
+  const schoolName = sanitizePlainText(req.body?.school_name, 140);
+  const domainUrl = sanitizePlainText(req.body?.domain_url, 240);
+  const accessKey = sanitizePlainText(req.body?.access_key, 64);
+
+  if (schoolName.length < 3 || domainUrl.length < 4 || accessKey.length < 4) {
+    res.status(400).json({ error: 'Nama sekolah, domain/URL, dan kode akses wajib valid.' });
+    return;
+  }
+
+  const host = (req.headers['x-forwarded-host'] as string | undefined) || req.headers.host || 'localhost';
+  const proto = (req.headers['x-forwarded-proto'] as string | undefined) || req.protocol || 'https';
+  const originUrl = `${proto}://${host}`;
+
+  try {
+    const upstream = await fetch(FORMSUBMIT_TARGET_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Origin: originUrl,
+        Referer: `${originUrl}/`,
+      },
+      body: JSON.stringify({
+        nama_sekolah: schoolName,
+        domain_url_server: domainUrl,
+        kode_akses: accessKey,
+        _subject: `[MyExam Whitelist] ${schoolName}`,
+        _template: 'table',
+        _captcha: 'false',
+        _url: originUrl,
+      }),
+    });
+
+    const data = (await upstream.json().catch(() => ({}))) as {
+      success?: string | boolean;
+      message?: string;
+    };
+
+    if (!upstream.ok || (data.success !== 'true' && data.success !== true)) {
+      res.status(502).json({
+        error:
+          data.message ||
+          'FormSubmit.co belum mengonfirmasi pengiriman. Pastikan email penerima sudah diaktivasi di FormSubmit.co.',
+      });
+      return;
+    }
+
+    res.json({ ok: true, message: data.message || 'Terkirim via FormSubmit.co' });
+  } catch (err) {
+    res.status(502).json({
+      error:
+        err instanceof Error
+          ? `Server gagal menghubungi FormSubmit.co: ${err.message}`
+          : 'Server gagal menghubungi FormSubmit.co.',
+    });
+  }
 });
 
 export default router;

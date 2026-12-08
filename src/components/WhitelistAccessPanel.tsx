@@ -118,37 +118,63 @@ export function WhitelistAccessPanel() {
       setSubmittedAt(saved.settings.whitelist_submitted_at);
 
       // 2. Kirim permohonan whitelist via FormSubmit.co ke deandrisiburian@gmail.com
-      const formRes = await fetch(FORMSUBMIT_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          nama_sekolah: schoolName.trim(),
-          domain_url_server: domainUrl.trim(),
-          kode_akses: accessKey.trim(),
-          _subject: `[MyExam Whitelist] ${schoolName.trim()}`,
-          _template: 'table',
-          _captcha: 'false',
-        }),
-      });
+      // Coba langsung dari browser dengan _url; jika terblokir CORS/adblocker (Failed to fetch),
+      // otomatis fallback melalui relay server (/api/settings/relay-whitelist).
+      let delivered = false;
+      let directErrorMessage = '';
 
-      const formData = (await formRes.json().catch(() => ({}))) as {
-        success?: string | boolean;
-        message?: string;
-      };
+      try {
+        const formRes = await fetch(FORMSUBMIT_ENDPOINT, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            nama_sekolah: schoolName.trim(),
+            domain_url_server: domainUrl.trim(),
+            kode_akses: accessKey.trim(),
+            _subject: `[MyExam Whitelist] ${schoolName.trim()}`,
+            _template: 'table',
+            _captcha: 'false',
+            _url: window.location.origin,
+          }),
+        });
 
-      if (!formRes.ok || (formData.success !== 'true' && formData.success !== true)) {
-        throw new Error(
-          formData.message ||
-            'Pengiriman email FormSubmit.co belum terkonfirmasi. Periksa koneksi internet atau aktivasi email penerima.'
-        );
+        const formData = (await formRes.json().catch(() => ({}))) as {
+          success?: string | boolean;
+          message?: string;
+        };
+
+        if (formRes.ok && (formData.success === 'true' || formData.success === true)) {
+          delivered = true;
+        } else {
+          directErrorMessage =
+            formData.message || 'FormSubmit.co belum mengonfirmasi pengiriman langsung.';
+        }
+      } catch (directErr) {
+        directErrorMessage =
+          directErr instanceof Error ? directErr.message : 'Browser request blocked';
+      }
+
+      if (!delivered) {
+        await apiRequest<{ ok: boolean; message?: string }>('/api/settings/relay-whitelist', {
+          method: 'POST',
+          body: JSON.stringify({
+            school_name: schoolName.trim(),
+            domain_url: domainUrl.trim(),
+            access_key: accessKey.trim(),
+          }),
+        }).catch((relayErr) => {
+          const relayMsg =
+            relayErr instanceof Error ? relayErr.message : directErrorMessage;
+          throw new Error(relayMsg || directErrorMessage);
+        });
       }
 
       setFeedback({
         type: 'ok',
-        text: 'Permohonan whitelist berhasil dikirim ke deandrisiburian@gmail.com melalui FormSubmit.co dan Kode Akses telah aktif di server sekolah.',
+        text: 'Permohonan whitelist berhasil dikirim ke deandrisiburian@gmail.com melalui FormSubmit.co dan Kode Akses telah disimpan di server sekolah.',
       });
     } catch (err) {
       setFeedback({
@@ -295,8 +321,7 @@ export function WhitelistAccessPanel() {
               </div>
               <p className="mt-1.5 text-xs text-[#5C5E57]">
                 Kode ini wajib dimasukkan peserta di halaman <strong>Akses Key</strong> pada aplikasi
-                Android sebelum menuju halaman Login Siswa (divalidasi via{' '}
-                <span className="font-mono text-[#1C1D1A]">POST /api/auth/verify-access-key</span>).
+                Android sebelum menuju halaman Login Siswa.
               </p>
             </div>
 

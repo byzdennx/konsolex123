@@ -37,7 +37,8 @@ async function startServer() {
           styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
           imgSrc: ["'self'", 'data:', 'blob:'],
-          connectSrc: ["'self'", 'ws:', 'wss:', 'https://formsubmit.co'],
+          connectSrc: ["'self'", 'ws:', 'wss:', 'https://formsubmit.co', 'https://*.formsubmit.co'],
+          formAction: ["'self'", 'https://formsubmit.co'],
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
           frameAncestors: [

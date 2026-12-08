@@ -36,11 +36,10 @@ Terapkan bahasa visual **Light Natural** yang tenang, tegas, fungsional, dan beb
 ### Layar 1: Halaman Akses Key (Gerbang Awal Sebelum Login Siswa)
 - Ditampilkan pertama kali sebelum siswa bisa mengakses halaman Login Siswa.
 - **Input**:
-  1. `Server URL / Domain Sekolah` (contoh: `https://ujian.sekolah.sch.id` atau IP lokal `http://192.168.1.10:3000`).
-  2. `Kode Akses Sekolah` (didapat siswa dari sekolah, harus cocok dengan Kode Akses yang didaftarkan admin sekolah pada menu **Minta & Kirim Izin** di server `myexam-server`).
-- **Validasi**:
-  - Panggil `POST /api/health` untuk memastikan server aktif, lalu panggil `POST /api/auth/verify-access-key` dengan `{ "access_key": "..." }`.
-  - Jika `valid == true`, simpan URL server & metadata sekolah ke `EncryptedSharedPreferences`, lalu arahkan ke **Layar 2 (Login Siswa)**.
+  1. `Kode Akses Sekolah` (didapat siswa dari sekolah, sesuai Kode Akses yang didaftarkan admin sekolah pada menu **Minta & Kirim Izin**).
+- **Alur**:
+  - Verifikasi Kode Akses & resolusi domain/URL server sekolah ditangani oleh layanan/mekanisme verifikasi eksternal yang sudah tersedia (tidak memanggil endpoint verifikasi ke server sekolah).
+  - Setelah Kode Akses terverifikasi dan URL server sekolah diperoleh, simpan URL server & metadata sekolah ke `EncryptedSharedPreferences`, cek kesiapan server melalui `GET /api/health`, lalu arahkan ke **Layar 2 (Login Siswa)**.
 - **Status Keyboard**: Keyboard lunak (IME) **DIIZINKAN** dan aktif normal.
 
 ### Layar 2: Halaman Login Siswa
@@ -128,17 +127,12 @@ Implementasikan seluruh modul keamanan berikut dalam package `security/` secara 
 
 # 4. ENDPOINT API WAJIB (`myexam-server`)
 
-Gunakan Retrofit2 + OkHttp3 dengan interceptor `Authorization: Bearer <token>` (kecuali endpoint publik `health`, `verify-access-key`, dan `student-login`).
+Gunakan Retrofit2 + OkHttp3 dengan interceptor `Authorization: Bearer <token>` (kecuali endpoint publik `health` dan `student-login`).
 
 1. **Cek Kesehatan Server**: `GET /api/health`
    - Response `200`: `{ "status": "ok", "service": "myexam-server", "timestamp": "..." }`
 
-2. **Verifikasi Kode Akses Sekolah (Layar 1)**: `POST /api/auth/verify-access-key`
-   - Request: `{ "access_key": "MYX-8K4P2M9Q" }`
-   - Response `200`: `{ "valid": true, "school_name": "SMA Negeri 1 Nusantara", "domain_url": "https://..." }`
-   - Error `401`: `{ "error": "Kode akses sekolah tidak valid." }`
-
-3. **Login Siswa (Layar 2)**: `POST /api/auth/student-login`
+2. **Login Siswa (Layar 2)**: `POST /api/auth/student-login`
    - Request: `{ "username": "ahmad.fauzan", "password": "..." }` (bisa `username` atau `nisn`)
    - Response `200`:
      ```json
@@ -149,7 +143,7 @@ Gunakan Retrofit2 + OkHttp3 dengan interceptor `Authorization: Bearer <token>` (
      }
      ```
 
-4. **Gabung Ruang Ujian (Layar 3)**: `POST /api/exam/join`
+3. **Gabung Ruang Ujian (Layar 3)**: `POST /api/exam/join`
    - Headers: `Authorization: Bearer <token>`
    - Request: `{ "room_token": "MTK842", "device_info": "Android 14 · Samsung Galaxy Tab A9" }`
    - Response `200`:
@@ -163,7 +157,7 @@ Gunakan Retrofit2 + OkHttp3 dengan interceptor `Authorization: Bearer <token>` (
      }
      ```
 
-5. **Heartbeat & Pelaporan Pelanggaran (Layar 4, setiap 15 detik)**: `POST /api/exam/heartbeat`
+4. **Heartbeat & Pelaporan Pelanggaran (Layar 4, setiap 15 detik)**: `POST /api/exam/heartbeat`
    - Headers: `Authorization: Bearer <token>`
    - Request:
      ```json
@@ -181,7 +175,7 @@ Gunakan Retrofit2 + OkHttp3 dengan interceptor `Authorization: Bearer <token>` (
      { "status": "in_progress", "force_submitted": false, "remaining_seconds": 5340, "violation_count": 1, "max_violations": 3 }
      ```
 
-6. **Submit Jawaban & Auto-Submit Saat Timer 0 (Layar 4)**: `POST /api/exam/submit`
+5. **Submit Jawaban & Auto-Submit Saat Timer 0 (Layar 4)**: `POST /api/exam/submit`
    - Headers: `Authorization: Bearer <token>`
    - Request:
      ```json
