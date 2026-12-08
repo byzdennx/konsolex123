@@ -10,7 +10,8 @@ interface SchoolAccessSettings {
   updated_at: string;
 }
 
-const FORMSUBMIT_ENDPOINT = 'https://formsubmit.co/ajax/deandrisiburian@gmail.com';
+const FORMSUBMIT_FORM_ID = '47069345-387d-43e5-9c6b-f1604ad69adc';
+const FORMSUBMIT_ENDPOINT = `https://formsubmit.io/f/${FORMSUBMIT_FORM_ID}`;
 
 function generateAccessKey(): string {
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -117,40 +118,31 @@ export function WhitelistAccessPanel() {
       );
       setSubmittedAt(saved.settings.whitelist_submitted_at);
 
-      // 2. Kirim permohonan whitelist via FormSubmit.co ke deandrisiburian@gmail.com
-      // Coba langsung dari browser dengan _url; jika terblokir CORS/adblocker (Failed to fetch),
+      // 2. Kirim permohonan whitelist via FormSubmit.io (ID: 47069345-387d-43e5-9c6b-f1604ad69adc)
+      // Coba langsung dari browser dengan FormData; jika terblokir CORS/redirect/adblocker,
       // otomatis fallback melalui relay server (/api/settings/relay-whitelist).
       let delivered = false;
       let directErrorMessage = '';
 
       try {
+        const formData = new FormData();
+        formData.append('SCHOOL NAME', schoolName.trim());
+        formData.append('URL SERVER', domainUrl.trim());
+        formData.append('ACCESS CODE', accessKey.trim());
+        formData.append('_formsubmit_id', '');
+
         const formRes = await fetch(FORMSUBMIT_ENDPOINT, {
           method: 'POST',
           headers: {
-            'Content-Type': 'application/json',
             Accept: 'application/json',
           },
-          body: JSON.stringify({
-            nama_sekolah: schoolName.trim(),
-            domain_url_server: domainUrl.trim(),
-            kode_akses: accessKey.trim(),
-            _subject: `[MyExam Whitelist] ${schoolName.trim()}`,
-            _template: 'table',
-            _captcha: 'false',
-            _url: window.location.origin,
-          }),
+          body: formData,
         });
 
-        const formData = (await formRes.json().catch(() => ({}))) as {
-          success?: string | boolean;
-          message?: string;
-        };
-
-        if (formRes.ok && (formData.success === 'true' || formData.success === true)) {
+        if (formRes.ok) {
           delivered = true;
         } else {
-          directErrorMessage =
-            formData.message || 'FormSubmit.co belum mengonfirmasi pengiriman langsung.';
+          directErrorMessage = `FormSubmit.io status ${formRes.status}`;
         }
       } catch (directErr) {
         directErrorMessage =
@@ -174,14 +166,14 @@ export function WhitelistAccessPanel() {
 
       setFeedback({
         type: 'ok',
-        text: 'Permohonan whitelist berhasil dikirim ke deandrisiburian@gmail.com melalui FormSubmit.co dan Kode Akses telah disimpan di server sekolah.',
+        text: 'Permohonan whitelist berhasil dikirim melalui FormSubmit.io dan Kode Akses telah disimpan di server sekolah.',
       });
     } catch (err) {
       setFeedback({
         type: 'err',
         text:
           err instanceof Error
-            ? `Pengaturan lokal tersimpan, namun pengiriman FormSubmit.co gagal: ${err.message}`
+            ? `Pengaturan lokal tersimpan, namun pengiriman FormSubmit.io gagal: ${err.message}`
             : 'Gagal mengirim permohonan izin.',
       });
     } finally {
@@ -221,7 +213,7 @@ export function WhitelistAccessPanel() {
             </h3>
           </div>
           <span className="text-xs text-[#5C5E57]">
-            Tujuan: <span className="font-mono text-[#1C1D1A]">deandrisiburian@gmail.com</span> · FormSubmit.co
+            FormSubmit.io · ID <span className="font-mono text-[#1C1D1A]">{FORMSUBMIT_FORM_ID}</span>
           </span>
         </div>
 
@@ -352,7 +344,7 @@ export function WhitelistAccessPanel() {
                   className="inline-flex items-center gap-2 rounded-md bg-[#1F6B4E] hover:bg-[#18553E] disabled:opacity-60 px-4 py-2 text-xs font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{sending ? 'Mengirim Izin...' : 'Kirim Izin via FormSubmit.co'}</span>
+                  <span>{sending ? 'Mengirim Izin...' : 'Kirim Izin via FormSubmit.io'}</span>
                 </button>
               </div>
             </div>

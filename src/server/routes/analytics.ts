@@ -343,7 +343,7 @@ const relayRateLimiter = createRateLimiter({
   maxRequests: 5,
 });
 
-const FORMSUBMIT_TARGET_URL = 'https://formsubmit.co/ajax/deandrisiburian@gmail.com';
+const FORMSUBMIT_TARGET_URL = 'https://formsubmit.io/f/47069345-387d-43e5-9c6b-f1604ad69adc';
 
 router.post('/settings/relay-whitelist', ...staffGuard, relayRateLimiter, async (req, res) => {
   const schoolName = sanitizePlainText(req.body?.school_name, 140);
@@ -359,47 +359,42 @@ router.post('/settings/relay-whitelist', ...staffGuard, relayRateLimiter, async 
   const proto = (req.headers['x-forwarded-proto'] as string | undefined) || req.protocol || 'https';
   const originUrl = `${proto}://${host}`;
 
+  const formBody = new URLSearchParams({
+    'SCHOOL NAME': schoolName,
+    'URL SERVER': domainUrl,
+    'ACCESS CODE': accessKey,
+    _formsubmit_id: '',
+  });
+
   try {
     const upstream = await fetch(FORMSUBMIT_TARGET_URL, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json, text/html',
         Origin: originUrl,
         Referer: `${originUrl}/`,
       },
-      body: JSON.stringify({
-        nama_sekolah: schoolName,
-        domain_url_server: domainUrl,
-        kode_akses: accessKey,
-        _subject: `[MyExam Whitelist] ${schoolName}`,
-        _template: 'table',
-        _captcha: 'false',
-        _url: originUrl,
-      }),
+      body: formBody.toString(),
+      redirect: 'manual',
     });
 
-    const data = (await upstream.json().catch(() => ({}))) as {
-      success?: string | boolean;
-      message?: string;
-    };
-
-    if (!upstream.ok || (data.success !== 'true' && data.success !== true)) {
+    // formsubmit.io returns 2xx JSON or 302/303 redirect to thank-you page on success
+    if (upstream.status >= 400) {
+      const errText = await upstream.text().catch(() => '');
       res.status(502).json({
-        error:
-          data.message ||
-          'FormSubmit.co belum mengonfirmasi pengiriman. Pastikan email penerima sudah diaktivasi di FormSubmit.co.',
+        error: errText || `FormSubmit.io mengembalikan status ${upstream.status}.`,
       });
       return;
     }
 
-    res.json({ ok: true, message: data.message || 'Terkirim via FormSubmit.co' });
+    res.json({ ok: true, message: 'Terkirim via FormSubmit.io' });
   } catch (err) {
     res.status(502).json({
       error:
         err instanceof Error
-          ? `Server gagal menghubungi FormSubmit.co: ${err.message}`
-          : 'Server gagal menghubungi FormSubmit.co.',
+          ? `Server gagal menghubungi FormSubmit.io: ${err.message}`
+          : 'Server gagal menghubungi FormSubmit.io.',
     });
   }
 });
