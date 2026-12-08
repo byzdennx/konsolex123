@@ -321,7 +321,8 @@ export function WhitelistAccessPanel() {
               </div>
               <p className="mt-1.5 text-xs text-[#5C5E57]">
                 Kode ini wajib dimasukkan peserta di halaman <strong>Akses Key</strong> pada aplikasi
-                Android sebelum menuju halaman Login Siswa.
+                Android sebelum menuju halaman Login Siswa (divalidasi via{' '}
+                <span className="font-mono text-[#1C1D1A]">POST /api/auth/verify-access-key</span>).
               </p>
             </div>
 

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import { serverConfig } from '../config.ts';
 import { logAuditEvent } from '../db/audit.ts';
@@ -343,6 +344,59 @@ router.post('/student-login', loginRateLimiter, (req, res) => {
       full_name: student.full_name,
       class_name: student.class_name,
     },
+  });
+});
+
+router.post('/verify-access-key', loginRateLimiter, (req, res) => {
+  const rawKey = req.body?.access_key;
+  if (typeof rawKey !== 'string') {
+    res.status(400).json({ error: 'Kode akses wajib diisi.' });
+    return;
+  }
+
+  const submittedKey = sanitizePlainText(rawKey, 64);
+  if (submittedKey.length < 4 || submittedKey.length > 64) {
+    res.status(400).json({ error: 'Kode akses harus 4–64 karakter.' });
+    return;
+  }
+
+  const db = getDb();
+  const settings = db
+    .prepare('SELECT school_name, domain_url, access_key FROM school_settings WHERE id = 1')
+    .get() as
+    | { school_name: string; domain_url: string; access_key: string }
+    | undefined;
+
+  if (!settings || !settings.access_key) {
+    res.status(403).json({
+      error: 'Kode akses sekolah belum dikonfigurasi oleh operator di dashboard.',
+    });
+    return;
+  }
+
+  const expectedBuf = Buffer.from(settings.access_key, 'utf8');
+  const submittedBuf = Buffer.from(submittedKey, 'utf8');
+  const isMatch =
+    expectedBuf.length === submittedBuf.length &&
+    crypto.timingSafeEqual(expectedBuf, submittedBuf);
+
+  const ip = getClientIp(req);
+  if (!isMatch) {
+    logAuditEvent({
+      actorType: 'student',
+      actorUsername: 'access-key-gate',
+      action: 'ACCESS_KEY_INVALID',
+      resourceType: 'school_settings',
+      ipAddress: ip,
+    });
+    res.status(401).json({ error: 'Kode akses sekolah tidak valid.' });
+    return;
+  }
+
+  res.json({
+    valid: true,
+    school_name: settings.school_name,
+    domain_url: settings.domain_url,
   });
 });
 
