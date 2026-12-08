@@ -19,6 +19,38 @@ Memeriksa kesiapan server dan koneksi database SQLite.
 }
 ```
 
+### `GET /api/jadwal` (Jadwal Ujian — Mode Gambar atau Excel)
+Endpoint publik (rate-limited) untuk mengambil jadwal ujian sesuai mode aktif yang diatur di dashboard (**Pilihan 1: Gambar** atau **Pilihan 2: Excel**).
+- **Response `200 OK` (Mode Gambar)**:
+```json
+{
+  "img": "https://example.com/example.png"
+}
+```
+- **Response `200 OK` (Mode Excel — String / Teks / URL)**:
+```json
+{
+  "jadwal": "Hari_Tanggal: Senin, 14 Des 2026 · Jam: 07:30 - 09:00 · Mata_Pelajaran: Matematika Wajib · Token_Ruang: MTK842"
+}
+```
+- **Response `200 OK` (Mode Excel — Array JSON)**:
+```json
+{
+  "jadwal": [
+    {
+      "Hari_Tanggal": "Senin, 14 Des 2026",
+      "Jam": "07:30 - 09:00",
+      "Mata_Pelajaran": "Matematika Wajib",
+      "Kelas": "XII IPA 1-4",
+      "Token_Ruang": "MTK842"
+    }
+  ]
+}
+```
+
+### `GET /api/jadwal/excel`
+Endpoint eksplisit yang selalu mengembalikan payload Excel (`{"jadwal": "..."}` atau `{"jadwal": [...]}`) tanpa terpengaruh mode gambar.
+
 ---
 
 ## 2. Autentikasi Staf & Peserta
@@ -235,6 +267,8 @@ Wajib dipanggil otomatis oleh aplikasi Android ketika `remaining_seconds` menyen
 | `DELETE` | `/api/results/:sessionId` | Admin | Hapus nilai sesi tertentu (otomatis masuk `audit_logs`) |
 | `GET` | `/api/analytics/item-analysis` | Admin, Guru | Analisis butir soal & klasifikasi kesulitan |
 | `GET` | `/api/audit-logs` | Admin, Guru | Riwayat log audit keamanan & perubahan data |
+| `GET` | `/api/jadwal/config` | Admin, Guru | Ambil konfigurasi sumber jadwal (Image / Excel) |
+| `PUT` | `/api/jadwal/config` | Admin, Guru | Simpan konfigurasi jadwal (URL/upload gambar atau impor Excel/teks) |
 
 ### Contoh Payload `POST /api/questions/bulk`
 ```json

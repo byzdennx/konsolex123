@@ -3,6 +3,7 @@ import {
   Activity,
   BarChart3,
   BookOpen,
+  Calendar,
   ClipboardList,
   DoorOpen,
   KeyRound,
@@ -20,6 +21,7 @@ import { MonitoringPanel } from './components/MonitoringPanel';
 import { OverviewPanel } from './components/OverviewPanel';
 import { QuestionBankPanel } from './components/QuestionBankPanel';
 import { ResultsAnalyticsPanel } from './components/ResultsAnalyticsPanel';
+import { SchedulePanel } from './components/SchedulePanel';
 import { UsersStudentsPanel } from './components/UsersStudentsPanel';
 import { WhitelistAccessPanel } from './components/WhitelistAccessPanel';
 import { apiRequest } from './lib/api';
@@ -28,6 +30,7 @@ import type { StaffUser } from './types/myexam';
 type NavTabId =
   | 'overview'
   | 'rooms'
+  | 'schedule'
   | 'questions'
   | 'users'
   | 'monitoring'
@@ -38,6 +41,7 @@ type NavTabId =
 const NAV_ITEMS: Array<{ id: NavTabId; label: string; icon: typeof LayoutDashboard }> = [
   { id: 'overview', label: 'Ringkasan', icon: LayoutDashboard },
   { id: 'rooms', label: 'Ruang Ujian', icon: DoorOpen },
+  { id: 'schedule', label: 'Jadwal Ujian', icon: Calendar },
   { id: 'questions', label: 'Bank Soal', icon: BookOpen },
   { id: 'users', label: 'Peserta & Akun', icon: Users },
   { id: 'monitoring', label: 'Monitoring Live', icon: Activity },
@@ -214,6 +218,7 @@ export default function App() {
             <OverviewPanel onNavigate={(tab) => setActiveTab(tab as NavTabId)} />
           )}
           {activeTab === 'rooms' && <ExamRoomsPanel userRole={user.role} />}
+          {activeTab === 'schedule' && <SchedulePanel />}
           {activeTab === 'questions' && <QuestionBankPanel />}
           {activeTab === 'users' && (
             <UsersStudentsPanel currentRole={user.role} currentUserId={user.id} />

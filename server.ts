@@ -11,6 +11,7 @@ import { runSeeders } from './src/server/db/seed.ts';
 import analyticsRoutes from './src/server/routes/analytics.ts';
 import authRoutes from './src/server/routes/auth.ts';
 import examRoutes from './src/server/routes/exams.ts';
+import scheduleRoutes from './src/server/routes/schedule.ts';
 import sessionRoutes from './src/server/routes/session.ts';
 import userRoutes from './src/server/routes/users.ts';
 
@@ -97,6 +98,7 @@ async function startServer() {
   app.use('/api/users', userRoutes);
   app.use('/api', examRoutes);
   app.use('/api', sessionRoutes);
+  app.use('/api', scheduleRoutes);
   app.use('/api', analyticsRoutes);
 
   // Return JSON 404 for unknown /api/* endpoints

@@ -135,6 +135,28 @@ const MIGRATIONS: Migration[] = [
       VALUES (1, '', '', '');
     `,
   },
+  {
+    version: 3,
+    name: 'exam_schedule_image_and_excel',
+    sql: `
+      CREATE TABLE IF NOT EXISTS exam_schedule_config (
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        mode TEXT NOT NULL DEFAULT 'image' CHECK(mode IN ('image', 'excel')),
+        img_source TEXT NOT NULL DEFAULT 'url' CHECK(img_source IN ('url', 'upload')),
+        img_url TEXT NOT NULL DEFAULT '',
+        img_blob BLOB,
+        img_mime TEXT,
+        jadwal_rows_json TEXT NOT NULL DEFAULT '[]',
+        jadwal_text TEXT NOT NULL DEFAULT '',
+        jadwal_format TEXT NOT NULL DEFAULT 'json' CHECK(jadwal_format IN ('json', 'string')),
+        updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      INSERT OR IGNORE INTO exam_schedule_config (id, mode, img_source, img_url, jadwal_rows_json, jadwal_text, jadwal_format)
+      VALUES (1, 'image', 'url', 'https://example.com/example.png', '[]', '', 'json');
+    `,
+  },
 ];
 
 export function runMigrations(): void {

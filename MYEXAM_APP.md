@@ -192,6 +192,12 @@ Gunakan Retrofit2 + OkHttp3 dengan interceptor `Authorization: Bearer <token>` (
    - Response `200` (jika `show_result = true`):
      `{ "submitted": true, "auto_submitted": false, "show_result": true, "score_hidden": false, "score": 100, "max_score": 45, "correct_count": 4, "total_questions": 4 }`
 
+7. **Ambil Jadwal Ujian Sekolah (Layar 3 / Home)**: `GET /api/jadwal` (dan alias `GET /api/jadwal/excel`)
+   - Endpoint publik untuk menampilkan jadwal ujian yang dikonfigurasi sekolah.
+   - Respons dapat berupa 2 bentuk:
+     - Jika sekolah memilih mode Gambar: `{ "img": "https://example.com/example.png" }` -> tampilkan gambar jadwal dengan Coil/Glide.
+     - Jika sekolah memilih mode Excel: `{ "jadwal": "..." }` (string teks/URL) atau `{ "jadwal": [ { "Hari_Tanggal": "...", "Jam": "...", "Mata_Pelajaran": "...", ... } ] }` -> parse secara fleksibel (`JsonElement`) dan tampilkan dalam tabel/daftar jadwal yang rapi.
+
 ---
 
 # 5. STRUKTUR PROYEK ANDROID YANG DIHARAPKAN
