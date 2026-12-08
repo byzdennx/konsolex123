@@ -71,4 +71,35 @@ export function runSeeders(): void {
       insertSim.run(sim.title, sim.room_token, sim.simulation_question_type);
     }
   }
+
+  // 3. Jika variabel lingkungan SCHOOL_ACCESS_KEY disetel dan database belum memiliki
+  // Kode Akses (misal setelah container baru / update / redeploy), pulihkan otomatis.
+  if (serverConfig.schoolAccessKey.length >= 4) {
+    const currentSettings = db
+      .prepare('SELECT school_name, domain_url, access_key, whitelist_submitted_at, access_key_updated_at FROM school_settings WHERE id = 1')
+      .get() as
+      | {
+          school_name: string;
+          domain_url: string;
+          access_key: string;
+          whitelist_submitted_at: string | null;
+          access_key_updated_at: string | null;
+        }
+      | undefined;
+
+    if (currentSettings && !currentSettings.access_key) {
+      const nextSchoolName = currentSettings.school_name || serverConfig.schoolName;
+      const nextDomainUrl = currentSettings.domain_url || serverConfig.schoolDomainUrl;
+      db.prepare(
+        `UPDATE school_settings
+         SET school_name = ?,
+             domain_url = ?,
+             access_key = ?,
+             whitelist_submitted_at = COALESCE(whitelist_submitted_at, datetime('now')),
+             access_key_updated_at = COALESCE(access_key_updated_at, datetime('now')),
+             updated_at = datetime('now')
+         WHERE id = 1`
+      ).run(nextSchoolName, nextDomainUrl, serverConfig.schoolAccessKey);
+    }
+  }
 }

@@ -367,14 +367,17 @@ router.post('/verify-access-key', loginRateLimiter, (req, res) => {
     | { school_name: string; domain_url: string; access_key: string }
     | undefined;
 
-  if (!settings || !settings.access_key) {
+  const activeAccessKey =
+    (settings?.access_key && settings.access_key.trim()) || serverConfig.schoolAccessKey;
+
+  if (!activeAccessKey) {
     res.status(403).json({
       error: 'Kode akses sekolah belum dikonfigurasi oleh operator di dashboard.',
     });
     return;
   }
 
-  const expectedBuf = Buffer.from(settings.access_key, 'utf8');
+  const expectedBuf = Buffer.from(activeAccessKey, 'utf8');
   const submittedBuf = Buffer.from(submittedKey, 'utf8');
   const isMatch =
     expectedBuf.length === submittedBuf.length &&
@@ -395,8 +398,8 @@ router.post('/verify-access-key', loginRateLimiter, (req, res) => {
 
   res.json({
     valid: true,
-    school_name: settings.school_name,
-    domain_url: settings.domain_url,
+    school_name: settings?.school_name || serverConfig.schoolName,
+    domain_url: settings?.domain_url || serverConfig.schoolDomainUrl,
   });
 });
 

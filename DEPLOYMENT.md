@@ -43,6 +43,9 @@ cp .env.example .env
    - `JWT_SECRET=<hasil-openssl-rand-hex-32>`
    - `DEFAULT_ADMIN_PASSWORD=<sandi-admin-kuat>`
    - `COOKIE_SECURE=true`
+   - `SCHOOL_NAME=<nama-sekolah>` *(opsional, agar Access Key tetap permanen saat update/rebuild)*
+   - `SCHOOL_DOMAIN_URL=<url-server-sekolah>`
+   - `SCHOOL_ACCESS_KEY=<kode-akses-permanen-sekolah>`
 
 ---
 

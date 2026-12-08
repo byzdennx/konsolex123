@@ -32,4 +32,7 @@ export const serverConfig = {
     .map((origin) => origin.trim())
     .filter(Boolean),
   cookieSecureMode: (process.env.COOKIE_SECURE || 'auto').trim().toLowerCase(),
+  schoolName: (process.env.SCHOOL_NAME || '').trim().slice(0, 140),
+  schoolDomainUrl: (process.env.SCHOOL_DOMAIN_URL || '').trim().slice(0, 240),
+  schoolAccessKey: (process.env.SCHOOL_ACCESS_KEY || '').trim().slice(0, 64),
 };

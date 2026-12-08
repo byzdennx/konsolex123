@@ -302,6 +302,8 @@ Wajib dipanggil otomatis oleh aplikasi Android ketika `remaining_seconds` menyen
 | `GET` | `/api/audit-logs` | Admin, Guru | Riwayat log audit keamanan & perubahan data |
 | `GET` | `/api/jadwal/config` | Admin, Guru | Ambil konfigurasi sumber jadwal (Image / Excel) |
 | `PUT` | `/api/jadwal/config` | Admin, Guru | Simpan konfigurasi jadwal (URL/upload gambar atau impor Excel/teks) |
+| `GET` | `/api/settings/access-key` | Admin, Guru | Ambil Kode Akses permanen & status kunci perubahan 30 hari |
+| `PUT` | `/api/settings/access-key` | Admin, Guru | Simpan Kode Akses permanen (perubahan kunci dibatasi 1x per 30 hari) |
 
 ### Contoh Payload `POST /api/questions/bulk`
 ```json

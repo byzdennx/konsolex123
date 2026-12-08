@@ -258,6 +258,17 @@ const MIGRATIONS: Migration[] = [
         );
     `,
   },
+  {
+    version: 5,
+    name: 'school_access_key_permanent_lock',
+    sql: `
+      ALTER TABLE school_settings ADD COLUMN access_key_updated_at TEXT;
+
+      UPDATE school_settings
+      SET access_key_updated_at = COALESCE(whitelist_submitted_at, updated_at, datetime('now'))
+      WHERE TRIM(access_key) != '' AND access_key_updated_at IS NULL;
+    `,
+  },
 ];
 
 export function runMigrations(): void {
